@@ -13,6 +13,8 @@ export const profile = {
     githubLabel: 'github.com/shaketraj156-ops',
     linkedin: 'https://www.linkedin.com/in/shaket-raj-22635a376',
     linkedinLabel: 'linkedin.com/in/shaket-raj-22635a376',
+    instagram: 'https://www.instagram.com/_saket.unfiltered',
+    instagramLabel: 'instagram.com/_saket.unfiltered',
     email: 'shaketraj156@gmail.com',
     resume: '/resume.pdf',
   },

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Check, Copy, Github, Linkedin, Mail } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, Github, Instagram, Linkedin, Mail } from 'lucide-react';
 import { profile } from '../data/profile.js';
 import Reveal from './Reveal.jsx';
 import SectionHeading from './SectionHeading.jsx';
@@ -27,6 +27,14 @@ const CHANNELS = [
     href: profile.links.github,
     Icon: Github,
     color: '#a78bfa',
+    external: true,
+  },
+  {
+    label: 'Instagram',
+    value: profile.links.instagramLabel,
+    href: profile.links.instagram,
+    Icon: Instagram,
+    color: '#fb923c',
     external: true,
   },
 ];
