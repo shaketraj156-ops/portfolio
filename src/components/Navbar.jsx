@@ -1,11 +1,41 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
-import { Menu, Moon, Sun, X } from 'lucide-react';
-import { navLinks, profile } from '../data/profile.js';
+import { Menu, Moon, Sun, Volume2, VolumeX, X } from 'lucide-react';
+import { isMuted, playKey, setMuted } from '../utils/sound.js';
+import { navLinks } from '../data/profile.js';
+import { keyColor } from '../data/keyColors.js';
+import Logo from './Logo.jsx';
+import NavLinks from './NavLinks.jsx';
 import { useReducedMotion } from '../hooks/useReducedMotion.js';
 
 export default function Navbar({ isDark, toggleTheme, activeSection = '' }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 40);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  const [muted, setMutedState] = useState(isMuted);
+
+  const toggleSound = () => {
+    setMuted(!muted);
+    setMutedState(!muted);
+    playKey();
+  };
+
+  const soundButton = (
+    <button
+      type="button"
+      onClick={toggleSound}
+      aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
+      className="flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-surface text-ink transition-colors hover:border-cyanAccent"
+    >
+      {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+    </button>
+  );
   const reducedMotion = useReducedMotion();
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
@@ -18,47 +48,27 @@ export default function Navbar({ isDark, toggleTheme, activeSection = '' }) {
 
   return (
     <header
-      className="fixed inset-x-0 top-0 z-50 border-b border-line backdrop-blur-md transition-colors"
+      className={`site-nav fixed z-50 border transition-all duration-300 ${
+        scrolled
+          ? 'inset-x-2 top-2 rounded-2xl border-line shadow-lg md:inset-x-6'
+          : 'inset-x-0 top-0 border-transparent border-b-line'
+      }`}
       style={{ backgroundColor: 'var(--nav-bg)' }}
     >
-      <div className="section-container flex h-16 items-center justify-between md:h-[72px]">
+      <div className="section-container flex h-16 items-center justify-between md:h-20">
         <a
           href="#top"
-          className="font-display text-xl font-bold tracking-tight transition-opacity hover:opacity-85"
           aria-label="Shaket Raj home"
+          className="nav-logo block"
         >
-          <span className="accent-gradient-text">{profile.logo}</span>
+          <Logo />
         </a>
 
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
-          {navLinks.map((link) => {
-            const isActive = activeSection === link.id;
-            return (
-              <a
-                key={link.id}
-                href={`#${link.id}`}
-                aria-current={isActive ? 'true' : undefined}
-                className={`relative rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
-                  isActive ? 'text-cyanAccent' : 'text-muted hover:text-ink'
-                }`}
-              >
-                {isActive && (
-                  <motion.span
-                    layoutId="activeNavPill"
-                    transition={
-                      reducedMotion
-                        ? { duration: 0 }
-                        : { type: 'spring', stiffness: 360, damping: 32 }
-                    }
-                    className="absolute inset-0 -z-10 rounded-lg"
-                    style={{ backgroundColor: 'var(--accent-cyan-soft)' }}
-                    aria-hidden="true"
-                  />
-                )}
-                {link.label}
-              </a>
-            );
-          })}
+        <nav className="hidden items-center md:flex" aria-label="Primary">
+          <NavLinks activeSection={activeSection} />
+
+          <span className="mx-3 h-7 w-px bg-line lg:mx-6" aria-hidden="true" />
+          {soundButton}
 
           <button
             type="button"
@@ -71,6 +81,7 @@ export default function Navbar({ isDark, toggleTheme, activeSection = '' }) {
         </nav>
 
         <div className="flex items-center gap-2 md:hidden">
+          {soundButton}
           <button
             type="button"
             onClick={toggleTheme}
@@ -96,10 +107,10 @@ export default function Navbar({ isDark, toggleTheme, activeSection = '' }) {
       {/* Scroll progress bar */}
       <motion.div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-[-1px] h-[2px] origin-left"
+        className="pointer-events-none absolute inset-x-4 bottom-[-1px] h-[3px] origin-left rounded-full"
         style={{
           scaleX: reducedMotion ? scrollYProgress : scaleX,
-          background: 'linear-gradient(90deg, var(--accent-cyan), var(--accent-violet))',
+          background: 'linear-gradient(90deg, #22d3ee, #a78bfa, #f472b6, #fbbf24)',
         }}
       />
 

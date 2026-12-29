@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" class="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,28 +8,24 @@
       name="description"
       content="Portfolio of Shaket Raj — B.Tech CSE (AI & ML) student at LNCT Bhopal (2025–2029), full-stack developer, and hackathon builder."
     />
-    <meta name="theme-color" content="#050816" />
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050816'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-family='monospace' font-weight='700' font-size='22' fill='%2322d3ee'%3ESR%3C/text%3E%3C/svg%3E"
-    />
+    <meta name="theme-color" content="#fbfaff" />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Outfit:wght@300;400;500;600&display=swap"
       rel="stylesheet"
     />
     <script>
       (function () {
         try {
-          var saved = localStorage.getItem('sr-theme');
-          var theme = saved === 'light' ? 'light' : 'dark';
+          var saved = localStorage.getItem('sr-theme-v2');
+          var theme = saved === 'dark' ? 'dark' : 'light';
           var root = document.documentElement;
           root.classList.toggle('dark', theme === 'dark');
           root.classList.toggle('light', theme === 'light');
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', theme === 'dark' ? '#050816' : '#f8fafc');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#050816' : '#fbfaff');
         } catch (e) {}
       })();
     </script>

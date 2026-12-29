@@ -1,69 +1,39 @@
-import { lazy, Suspense, useEffect, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { MotionConfig } from 'framer-motion';
-import Lenis from 'lenis';
 import Navbar from './components/Navbar.jsx';
 import Hero from './components/Hero.jsx';
 import About from './components/About.jsx';
+import KeyMarquee from './components/KeyMarquee.jsx';
+import { playKey } from './utils/sound.js';
+import { useTilt } from './hooks/useTilt.js';
+import { usePauseOffscreen } from './hooks/usePauseOffscreen.js';
 import Projects from './components/Projects.jsx';
 import Skills from './components/Skills.jsx';
 import Contact from './components/Contact.jsx';
 import Footer from './components/Footer.jsx';
-import ErrorBoundary from './components/ErrorBoundary.jsx';
 import IntroOverlay from './components/IntroOverlay.jsx';
 import { navLinks } from './data/profile.js';
 import { useTheme } from './hooks/useTheme.js';
 import { useActiveSection } from './hooks/useActiveSection.js';
 import { useReducedMotion } from './hooks/useReducedMotion.js';
 
-const ParticleBackground = lazy(() => import('./components/ParticleBackground.jsx'));
 
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
   const reducedMotion = useReducedMotion();
+  useTilt(!reducedMotion);
   const sectionIds = useMemo(() => navLinks.map((l) => l.id), []);
   const activeSection = useActiveSection(sectionIds);
 
   useEffect(() => {
-    if (reducedMotion) return undefined;
-
-    const lenis = new Lenis({
-      duration: 1.05,
-      smoothWheel: true,
-      touchMultiplier: 1.2,
-    });
-
-    let rafId = null;
-    const raf = (time) => {
-      lenis.raf(time);
-      rafId = window.requestAnimationFrame(raf);
+    const onPress = (event) => {
+      if (event.target.closest('.btn, .keycap, .nav-key')) playKey();
     };
-    rafId = window.requestAnimationFrame(raf);
+    document.addEventListener('click', onPress);
+    return () => document.removeEventListener('click', onPress);
+  }, []);
 
-    const handleAnchorClick = (event) => {
-      const anchor = event.target.closest('a[href^="#"]');
-      if (!anchor) return;
-      const href = anchor.getAttribute('href');
-      if (!href || href === '#') return;
-      if (href === '#top') {
-        event.preventDefault();
-        lenis.scrollTo(0);
-        return;
-      }
-      const target = document.querySelector(href);
-      if (target) {
-        event.preventDefault();
-        lenis.scrollTo(target, { offset: -64 });
-      }
-    };
-
-    document.addEventListener('click', handleAnchorClick);
-
-    return () => {
-      document.removeEventListener('click', handleAnchorClick);
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-      lenis.destroy();
-    };
-  }, [reducedMotion]);
+  usePauseOffscreen();
 
   return (
     <MotionConfig reducedMotion="user">
@@ -77,11 +47,8 @@ export default function App() {
           Skip to content
         </a>
 
-        <ErrorBoundary fallback={null}>
-          <Suspense fallback={null}>
-            <ParticleBackground isDark={isDark} />
-          </Suspense>
-        </ErrorBoundary>
+        <div className="aurora" aria-hidden="true" />
+
 
         <Navbar
           isDark={isDark}
@@ -90,7 +57,8 @@ export default function App() {
         />
 
         <main id="main-content" className="relative z-10">
-          <Hero toggleTheme={toggleTheme} />
+          <Hero isDark={isDark} />
+          <KeyMarquee />
           <About />
           <Projects />
           <Skills isDark={isDark} />

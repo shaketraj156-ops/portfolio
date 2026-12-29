@@ -16,6 +16,7 @@
     "lucide-react": "^0.469.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "simple-icons": "^16.42.0",
     "three": "^0.188.0"
   },
   "devDependencies": {

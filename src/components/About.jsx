@@ -1,82 +1,42 @@
-import { Calendar, GraduationCap, MapPin } from 'lucide-react';
 import { profile } from '../data/profile.js';
+import EducationTimeline from './EducationTimeline.jsx';
+import FocusKeys from './FocusKeys.jsx';
 import Reveal from './Reveal.jsx';
+import SectionHeading from './SectionHeading.jsx';
+import SkillCube from './SkillCube.jsx';
+import FloatingCubes from './FloatingCubes.jsx';
 
 export default function About() {
-  const { degree, college, location, years } = profile.education;
+  const { degree, college, location } = profile.education;
 
   return (
-    <section id="about" className="relative py-24 md:py-32">
-      <div className="section-container">
-        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
-          <Reveal className="lg:col-span-6" y={24}>
-            <p className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-cyanAccent">
-              01 / About
+    <section id="about" className="section section-band">
+      <FloatingCubes />
+      <div className="section-container relative">
+        <div className="grid items-center gap-10 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <SectionHeading eyebrow="01 / About" title="Learning by building practical systems">
+              I&apos;m <mark className="hl hl-pink">{profile.name}</mark>, an undergraduate student
+              pursuing <mark className="hl hl-violet">{degree}</mark> at{' '}
+              <mark className="hl hl-cyan">{college}</mark> in {location}.
+            </SectionHeading>
+            <p className="lead mt-4 max-w-2xl">
+              Through coursework, team projects, and{' '}
+              <mark className="hl hl-amber">hackathons</mark>, I focus on{' '}
+              <mark className="hl hl-cyan">full-stack web development</mark> — from React interfaces
+              to FastAPI, Node.js, and database-backed backends — while actively looking for{' '}
+              <mark className="hl hl-violet">software engineering internship</mark> roles.
             </p>
-            <h2 className="mt-3 font-display text-3xl font-bold text-ink sm:text-4xl lg:text-5xl">
-              Learning by building practical systems
-            </h2>
-            <p className="mt-6 text-base leading-relaxed text-muted sm:text-lg">
-              I&apos;m <span className="font-medium text-ink">{profile.name}</span>, an
-              undergraduate student pursuing{' '}
-              <span className="font-medium text-ink">{degree}</span> at{' '}
-              <span className="font-medium text-ink">{college}</span> in {location}.
-            </p>
-            <p className="mt-4 text-base leading-relaxed text-muted sm:text-lg">
-              Through coursework, team projects, and hackathons, I focus on full-stack web
-              development — from React interfaces to FastAPI, Node.js, and database-backed
-              backends — while actively looking for software engineering internship roles.
-            </p>
-          </Reveal>
+          </div>
+          <div className="lg:col-span-5">
+            <SkillCube />
+          </div>
+        </div>
 
-          <Reveal className="lg:col-span-6" y={28} delay={0.12}>
-            <div className="surface-card relative overflow-hidden rounded-2xl p-6 sm:p-8">
-              <div
-                className="accent-grid-bg pointer-events-none absolute inset-0 opacity-35"
-                aria-hidden="true"
-              />
-              <div className="relative space-y-6">
-                <div className="flex items-start gap-4">
-                  <div
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-line"
-                    style={{ backgroundColor: 'var(--accent-cyan-soft)' }}
-                  >
-                    <GraduationCap className="h-6 w-6 text-cyanAccent" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-                      Degree
-                    </p>
-                    <h3 className="mt-1 font-display text-xl font-bold text-ink">
-                      {degree}
-                    </h3>
-                    <p className="mt-1 text-sm leading-relaxed text-muted">{college}</p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 border-t border-line pt-6 sm:grid-cols-2">
-                  <div className="rounded-xl border border-line bg-canvas/50 p-4">
-                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
-                      <MapPin className="h-4 w-4 text-violetAccent" aria-hidden="true" />
-                      <span>Location</span>
-                    </div>
-                    <p className="mt-2 font-display text-lg font-semibold text-ink">
-                      {location}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-line bg-canvas/50 p-4">
-                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
-                      <Calendar className="h-4 w-4 text-cyanAccent" aria-hidden="true" />
-                      <span>Timeline</span>
-                    </div>
-                    <p className="mt-2 font-display text-lg font-semibold text-ink">
-                      {years}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
+        <div className="mt-12 grid grid-cols-1 items-start gap-12 lg:grid-cols-2 lg:gap-16">
+          <EducationTimeline />
+          <Reveal>
+            <FocusKeys />
           </Reveal>
         </div>
       </div>

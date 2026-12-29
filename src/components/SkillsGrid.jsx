@@ -1,45 +1,34 @@
-export default function SkillsGrid({ skills, activeSkillId, onSelect }) {
+import SkillIcon from './SkillIcon.jsx';
+
+export default function SkillsGrid({ skills, activeSkillId, pressed, onSelect, isDark }) {
   return (
-    <div
-      className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4"
-      role="list"
-      aria-label="Technical skills"
-    >
+    <ul className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 md:grid-cols-5" aria-label="Technical skills">
       {skills.map((skill) => {
         const isActive = activeSkillId === skill.id;
-        const isCyan = skill.accent === 'cyan';
-        const activeBg = isCyan ? 'var(--accent-cyan-soft)' : 'var(--accent-violet-soft)';
-        const activeBorder = isCyan ? 'var(--accent-cyan)' : 'var(--accent-violet)';
+        const accent = skill.accent === 'cyan' ? 'var(--accent-cyan)' : 'var(--accent-violet)';
+        const soft = skill.accent === 'cyan' ? 'var(--accent-cyan-soft)' : 'var(--accent-violet-soft)';
 
         return (
-          <button
-            key={skill.id}
-            type="button"
-            role="listitem"
-            onClick={() => onSelect(skill)}
-            onMouseEnter={() => onSelect(skill)}
-            onFocus={() => onSelect(skill)}
-            aria-pressed={isActive}
-            className="surface-card flex flex-col items-start rounded-xl p-4 text-left transition-colors"
-            style={
-              isActive
-                ? {
-                    backgroundColor: activeBg,
-                    borderColor: activeBorder,
-                  }
-                : undefined
-            }
-          >
-            <span className="font-mono text-xs font-semibold text-muted">
-              {skill.keyLabel}
-            </span>
-            <span className="mt-1.5 font-display text-base font-semibold text-ink">
-              {skill.name}
-            </span>
-            <span className="mt-0.5 text-[11px] text-muted">{skill.category}</span>
-          </button>
+          <li key={skill.id}>
+            <button
+              type="button"
+              onClick={() => onSelect(skill)}
+              onMouseEnter={() => onSelect(skill)}
+              onFocus={() => onSelect(skill)}
+              aria-pressed={isActive}
+              className={`flex h-full w-full items-center gap-3 rounded-xl border border-line bg-canvas/50 p-3 text-left transition ${
+                pressed.has(skill.id) ? 'translate-y-0.5 scale-95' : ''
+              }`}
+              style={isActive ? { backgroundColor: soft, borderColor: accent } : undefined}
+            >
+              <SkillIcon id={skill.id} isDark={isDark} className="h-6 w-6 shrink-0" />
+              <span className="min-w-0 break-words font-display text-sm font-semibold text-ink">
+                {skill.name}
+              </span>
+            </button>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }

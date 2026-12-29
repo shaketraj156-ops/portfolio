@@ -3,9 +3,11 @@ import { motion } from 'framer-motion';
 import { ArrowDownRight, FileText, Github } from 'lucide-react';
 import { profile } from '../data/profile.js';
 import { useReducedMotion } from '../hooks/useReducedMotion.js';
-import ProfileCardInteractive from './ProfileCardInteractive.jsx';
+import HeroVisual from './HeroVisual.jsx';
+import Name3D from './Name3D.jsx';
 
 const easeOutExpo = [0.22, 1, 0.36, 1];
+const ROLE_COLORS = ['#22d3ee', '#a78bfa', '#fbbf24'];
 
 function useTypingCycle(words, reducedMotion) {
   const [wordIndex, setWordIndex] = useState(0);
@@ -44,12 +46,14 @@ function useTypingCycle(words, reducedMotion) {
     return () => window.clearTimeout(timer);
   }, [words, wordIndex, charIndex, isDeleting, reducedMotion]);
 
-  return reducedMotion ? words[0] : words[wordIndex].slice(0, charIndex);
+  return reducedMotion
+    ? { text: words[0], index: 0 }
+    : { text: words[wordIndex].slice(0, charIndex), index: wordIndex };
 }
 
-export default function Hero({ toggleTheme }) {
+export default function Hero({ isDark }) {
   const reducedMotion = useReducedMotion();
-  const typedText = useTypingCycle(profile.roles, reducedMotion);
+  const { text: typedText, index: roleIndex } = useTypingCycle(profile.roles, reducedMotion);
 
   return (
     <section
@@ -58,50 +62,32 @@ export default function Hero({ toggleTheme }) {
     >
       <div className="section-container grid w-full grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-10">
         <div className="lg:col-span-7">
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, ease: easeOutExpo }}
-            className="mb-6 inline-flex items-center gap-2 rounded-full border border-line bg-surface/80 px-4 py-1.5 text-xs font-medium text-muted backdrop-blur-sm sm:text-sm"
-          >
-            <span
-              className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: 'var(--accent-cyan)' }}
-              aria-hidden="true"
-            />
-            <span>Open to internship opportunities</span>
-          </motion.div>
-
-          <motion.h1
-            initial={{ opacity: 0, y: 28 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.72, delay: 0.08, ease: easeOutExpo }}
-            className="font-display text-5xl font-bold leading-[1.05] tracking-tight text-ink sm:text-6xl lg:text-7xl"
-          >
-            {profile.name}
-          </motion.h1>
+          <Name3D name={profile.name} />
 
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.65, delay: 0.2, ease: easeOutExpo }}
-            className="mt-5 flex min-h-[2.4rem] items-center font-display text-2xl font-semibold sm:text-3xl"
+            className="mt-4 flex min-h-[4rem] items-center"
             aria-label={profile.roles.join(', ')}
           >
-            <span className="accent-gradient-text">{typedText}</span>
-            <span className="typing-cursor" aria-hidden="true" />
+            <span className="role-key" style={{ '--key': ROLE_COLORS[roleIndex] }}>
+              {typedText}
+              <span className="typing-cursor" aria-hidden="true" />
+            </span>
           </motion.div>
 
           <motion.p
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.65, delay: 0.3, ease: easeOutExpo }}
-            className="mt-6 max-w-xl text-base leading-relaxed text-muted sm:text-lg"
+            className="lead mt-6 max-w-xl"
           >
-            {profile.education.degree} student at{' '}
-            <span className="text-ink">{profile.education.college}</span>,{' '}
-            {profile.education.location} ({profile.education.years}). Building full-stack
-            web apps and hackathon prototypes.
+            <mark className="hl hl-violet">{profile.education.degree}</mark> student at{' '}
+            <mark className="hl hl-cyan">{profile.education.college}</mark>,{' '}
+            {profile.education.location} ({profile.education.years}). Building{' '}
+            <mark className="hl hl-pink">full-stack web apps</mark> and{' '}
+            <mark className="hl hl-amber">hackathon prototypes</mark>.
           </motion.p>
 
           <motion.div
@@ -110,32 +96,28 @@ export default function Hero({ toggleTheme }) {
             transition={{ duration: 0.65, delay: 0.4, ease: easeOutExpo }}
             className="mt-9 flex flex-wrap items-center gap-3.5"
           >
-            <a
-              href="#projects"
-              className="inline-flex items-center gap-2 rounded-xl px-6 py-3.5 text-sm font-semibold text-[#050816] transition-transform hover:-translate-y-0.5 focus-visible:outline-offset-4"
-              style={{
-                background: 'linear-gradient(120deg, #22d3ee, #a78bfa)',
-              }}
-            >
+            <a href="#projects" className="btn btn-primary">
               <span>Projects</span>
               <ArrowDownRight className="h-4 w-4" aria-hidden="true" />
             </a>
 
-            <a
-              href={profile.links.resume}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-6 py-3.5 text-sm font-semibold text-ink transition-colors hover:border-cyanAccent hover:text-cyanAccent"
-            >
-              <FileText className="h-4 w-4" aria-hidden="true" />
-              <span>Resume</span>
-            </a>
+            {__HAS_RESUME__ && (
+              <a
+                href={profile.links.resume}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary"
+              >
+                <FileText className="h-4 w-4" aria-hidden="true" />
+                <span>Resume</span>
+              </a>
+            )}
 
             <a
               href={profile.links.github}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-6 py-3.5 text-sm font-semibold text-ink transition-colors hover:border-violetAccent hover:text-violetAccent"
+              className="btn btn-secondary"
             >
               <Github className="h-4 w-4" aria-hidden="true" />
               <span>GitHub</span>
@@ -149,7 +131,7 @@ export default function Hero({ toggleTheme }) {
           transition={{ duration: 0.78, delay: 0.25, ease: easeOutExpo }}
           className="lg:col-span-5"
         >
-          <ProfileCardInteractive toggleTheme={toggleTheme} />
+          <HeroVisual isDark={isDark} />
         </motion.div>
       </div>
     </section>

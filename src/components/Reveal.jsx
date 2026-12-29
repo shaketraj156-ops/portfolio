@@ -2,25 +2,19 @@ import { motion } from 'framer-motion';
 
 const easeOutExpo = [0.22, 1, 0.36, 1];
 
-export default function Reveal({
-  children,
-  className = '',
-  delay = 0,
-  y = 24,
-  x = 0,
-  as = 'div',
-}) {
-  const Component = motion[as] ?? motion.div;
-
+export default function Reveal({ children, className = '', delay = 0, y = 20 }) {
   return (
-    <Component
+    <motion.div
       className={className}
-      initial={{ opacity: 0, y, x }}
-      whileInView={{ opacity: 1, y: 0, x: 0 }}
-      viewport={{ once: true, amount: 0.16 }}
-      transition={{ duration: 0.6, delay, ease: easeOutExpo }}
+      // tips up into place, like a card being stood upright
+      style={{ transformPerspective: 1200, transformOrigin: '50% 100%' }}
+      initial={{ opacity: 0, y, rotateX: 16 }}
+      whileInView={{ opacity: 1, y: 0, rotateX: 0 }}
+      // "some" rather than a ratio, so very tall blocks still reveal on phones
+      viewport={{ once: true, amount: 'some', margin: '0px 0px -60px 0px' }}
+      transition={{ duration: 0.8, delay, ease: easeOutExpo }}
     >
       {children}
-    </Component>
+    </motion.div>
   );
 }

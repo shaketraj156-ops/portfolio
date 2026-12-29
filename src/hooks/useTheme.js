@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 
-const STORAGE_KEY = 'sr-theme';
+// v2: light is now the default, so the old saved value is ignored
+const STORAGE_KEY = 'sr-theme-v2';
 
 export function useTheme() {
   const [theme, setTheme] = useState(() => {
-    if (typeof window === 'undefined') return 'dark';
+    if (typeof window === 'undefined') return 'light';
     try {
-      return window.localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark';
+      return window.localStorage.getItem(STORAGE_KEY) === 'dark' ? 'dark' : 'light';
     } catch {
-      return 'dark';
+      return 'light';
     }
   });
 
@@ -18,7 +19,7 @@ export function useTheme() {
     root.classList.toggle('light', theme === 'light');
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', theme === 'dark' ? '#050816' : '#f8fafc');
+      meta.setAttribute('content', theme === 'dark' ? '#050816' : '#fbfaff');
     }
     try {
       window.localStorage.setItem(STORAGE_KEY, theme);

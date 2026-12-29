@@ -6,7 +6,7 @@ export const projects = [
     tech: ['FastAPI', 'OR-Tools', 'React'],
     tags: ['Team project', 'Synthetic data'],
     codeUrl: 'https://github.com/shaketraj156-ops/marg-sanyog',
-    liveUrl: null,
+    liveUrl: 'https://marg-sanyog.vercel.app/',
     accent: 'cyan',
   },
   {
@@ -26,7 +26,7 @@ export const projects = [
     tech: ['React', 'FastAPI', 'Supabase'],
     tags: ['Team project'],
     codeUrl: 'https://github.com/shaketraj156-ops/snap',
-    liveUrl: null,
+    liveUrl: 'https://snap-aicte.vercel.app/',
     accent: 'cyan',
   },
   {
@@ -36,7 +36,7 @@ export const projects = [
     tech: ['React', 'Supabase', 'WebRTC'],
     tags: ['Team project'],
     codeUrl: 'https://github.com/shaketraj156-ops/Virtual-Vaidya',
-    liveUrl: null,
+    liveUrl: 'https://virtualvaidya.vercel.app/',
     accent: 'violet',
   },
   {
@@ -45,8 +45,8 @@ export const projects = [
     summary: 'Farmer-to-buyer marketplace.',
     tech: ['React', 'Node.js', 'MongoDB'],
     tags: [],
-    codeUrl: null,
-    liveUrl: null,
+    codeUrl:'https://github.com/shaketraj156-ops/thefarmospan',
+    liveUrl: 'https://thefarmospan.vercel.app/',
     accent: 'cyan',
   },
 ];

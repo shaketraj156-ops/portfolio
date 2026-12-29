@@ -1,152 +1,184 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { skills } from '../data/skills.js';
-import { useIsMobile } from '../hooks/useMediaQuery.js';
+import { skillIcons } from '../data/skillIcons.js';
 import { useReducedMotion } from '../hooks/useReducedMotion.js';
+import { useSkillHotkeys } from '../hooks/useSkillHotkeys.js';
 import { isWebGLAvailable } from '../utils/webgl.js';
-import SkillsGrid from './SkillsGrid.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
-import Reveal from './Reveal.jsx';
+import SectionHeading from './SectionHeading.jsx';
+import Gyroscope from './Gyroscope.jsx';
+import SkillIcon from './SkillIcon.jsx';
+import SkillsGrid from './SkillsGrid.jsx';
 
 const SkillsKeyboard3D = lazy(() => import('./SkillsKeyboard3D.jsx'));
 
-export default function Skills({ isDark }) {
-  const [selectedSkill, setSelectedSkill] = useState(skills[0]);
-  const [webglOk, setWebglOk] = useState(false);
-  const [contextLost, setContextLost] = useState(false);
-  const [shouldMount3D, setShouldMount3D] = useState(false);
-  const [isInView, setIsInView] = useState(false);
-  const [isTabHidden, setIsTabHidden] = useState(false);
+const STAGE = 'h-[320px] w-full sm:h-[420px] lg:h-[480px]';
 
-  const sectionRef = useRef(null);
-  const isMobile = useIsMobile();
+export default function Skills({ isDark }) {
+  const [selected, setSelected] = useState(skills[0]);
+  const [webglOk] = useState(isWebGLAvailable);
+  const [failed, setFailed] = useState(false);
+  const [nearby, setNearby] = useState(false);
+  const [inView, setInView] = useState(false);
+  const [onStage, setOnStage] = useState(false);
+  const [hasEntered, setHasEntered] = useState(false);
+  const [tabHidden, setTabHidden] = useState(false);
+  const stageRef = useRef(null);
   const reducedMotion = useReducedMotion();
 
-  useEffect(() => {
-    setWebglOk(isWebGLAvailable());
-  }, []);
+  const { pressed, tap } = useSkillHotkeys({
+    enabled: inView,
+    onPress: (id) => setSelected(skills.find((s) => s.id === id)),
+  });
 
   useEffect(() => {
-    const onVisibility = () => setIsTabHidden(document.hidden);
+    const onVisibility = () => setTabHidden(document.hidden);
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
   useEffect(() => {
-    const el = sectionRef.current;
-    if (!el || typeof window === 'undefined' || !('IntersectionObserver' in window)) {
-      setIsInView(true);
-      setShouldMount3D(true);
+    const el = stageRef.current;
+    if (!el || !('IntersectionObserver' in window)) {
+      setNearby(true);
+      setInView(true);
+      setHasEntered(true);
       return undefined;
     }
-
-    // Load 3D bundle just before entering viewport so initial text paints first
-    const preloadObserver = new IntersectionObserver(
+    // Download the 3D code shortly before it is needed
+    const preload = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          setShouldMount3D(true);
-          preloadObserver.disconnect();
+          setNearby(true);
+          preload.disconnect();
         }
       },
-      { rootMargin: '240px 0px' }
+      { rootMargin: '400px 0px' }
     );
-
-    // Pause WebGL render loop whenever section is off screen
-    const visibilityObserver = new IntersectionObserver(
+    // Pause rendering off screen; start the drop-in once a good part is visible
+    const visibility = new IntersectionObserver(
       ([entry]) => {
-        setIsInView(entry.isIntersecting);
+        setInView(entry.isIntersecting);
+        setOnStage(entry.intersectionRatio >= 0.35);
+        if (entry.intersectionRatio >= 0.35) setHasEntered(true);
       },
-      { rootMargin: '80px 0px', threshold: 0.01 }
+      { threshold: [0, 0.35] }
     );
-
-    preloadObserver.observe(el);
-    visibilityObserver.observe(el);
-
+    preload.observe(el);
+    visibility.observe(el);
     return () => {
-      preloadObserver.disconnect();
-      visibilityObserver.disconnect();
+      preload.disconnect();
+      visibility.disconnect();
     };
   }, []);
 
-  const canShow3D = !isMobile && webglOk && !contextLost && shouldMount3D;
-  const isPaused = !isInView || isTabHidden;
-  const isCyan = selectedSkill.accent === 'cyan';
+  const use3D = webglOk && !failed;
+  const hotkey = skillIcons[selected.id]?.hotkey.toUpperCase();
+  const accent = selected.accent === 'cyan' ? 'var(--accent-cyan)' : 'var(--accent-violet)';
 
-  const fallbackGrid = (
+  const grid = (
     <SkillsGrid
       skills={skills}
-      activeSkillId={selectedSkill.id}
-      onSelect={setSelectedSkill}
+      activeSkillId={selected.id}
+      pressed={pressed}
+      onSelect={setSelected}
+      isDark={isDark}
     />
   );
 
   return (
-    <section ref={sectionRef} id="skills" className="relative py-24 md:py-32">
+    <section id="skills" className="section section-band">
       <div className="section-container">
-        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
-          <Reveal className="order-2 lg:order-1 lg:col-span-7" delay={0.1} y={28}>
-            {canShow3D ? (
-              <ErrorBoundary fallback={fallbackGrid}>
-                <Suspense fallback={fallbackGrid}>
-                  <SkillsKeyboard3D
-                    skills={skills}
-                    activeSkillId={selectedSkill.id}
-                    onSelect={setSelectedSkill}
-                    isDark={isDark}
-                    reducedMotion={reducedMotion}
-                    isPaused={isPaused}
-                    onContextLost={() => setContextLost(true)}
-                  />
-                </Suspense>
-              </ErrorBoundary>
-            ) : (
-              fallbackGrid
-            )}
-          </Reveal>
+        <div className="flex items-center justify-between gap-8">
+          <SectionHeading eyebrow="03 / Skills" title="Tools &amp; technologies">
+            {use3D
+              ? 'Hover or tap a keycap to inspect a skill. On a physical keyboard, try J, P or R.'
+              : 'Hover or tap a skill to inspect it.'}
+          </SectionHeading>
+          <div className="mr-10 hidden lg:block">
+            <Gyroscope paused={onStage} />
+          </div>
+        </div>
 
-          <Reveal className="order-1 lg:order-2 lg:col-span-5" y={24}>
-            <p className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-cyanAccent">
-              03 / Skills
-            </p>
-            <h2 className="mt-3 font-display text-3xl font-bold text-ink sm:text-4xl lg:text-5xl">
-              Tools &amp; technologies
-            </h2>
-            <p className="mt-5 text-base leading-relaxed text-muted">
-              {!isMobile && webglOk && !contextLost
-                ? 'Hover or click any 3D keycap — or use the quick chips — to inspect each skill.'
-                : 'Hover or tap any skill to see where I use it across full-stack apps, coursework, and team builds.'}
-            </p>
-
-            <div
-              className="surface-card mt-8 rounded-2xl p-6 transition-colors duration-200"
-              aria-live="polite"
-              style={{
-                borderColor: isCyan ? 'var(--accent-cyan)' : 'var(--accent-violet)',
-              }}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <span
-                  className="rounded-md px-2.5 py-1 font-mono text-xs font-semibold"
-                  style={{
-                    backgroundColor: isCyan
-                      ? 'var(--accent-cyan-soft)'
-                      : 'var(--accent-violet-soft)',
-                    color: isCyan ? 'var(--accent-cyan)' : 'var(--accent-violet)',
-                  }}
-                >
-                  {selectedSkill.category}
-                </span>
-                <span className="font-mono text-xs text-muted">
-                  {selectedSkill.keyLabel}
-                </span>
+        <div ref={stageRef} className="surface-card mt-10 overflow-hidden">
+          {use3D ? (
+            <ErrorBoundary fallback={grid}>
+              <div className={STAGE}>
+                {nearby && (
+                  <Suspense fallback={null}>
+                    <SkillsKeyboard3D
+                      skills={skills}
+                      activeSkillId={selected.id}
+                      pressed={pressed}
+                      onSelect={setSelected}
+                      onTap={tap}
+                      isDark={isDark}
+                      reducedMotion={reducedMotion}
+                      hasEntered={hasEntered}
+                      isPaused={!inView || tabHidden}
+                      onContextLost={() => setFailed(true)}
+                    />
+                  </Suspense>
+                )}
               </div>
-              <h3 className="mt-4 font-display text-2xl font-bold text-ink">
-                {selectedSkill.name}
+            </ErrorBoundary>
+          ) : (
+            grid
+          )}
+
+          <div
+            className="flex min-h-[112px] items-center gap-4 border-t border-line px-5 py-4 sm:min-h-[96px] sm:px-6"
+            aria-live="polite"
+          >
+            <span
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border"
+              style={{ borderColor: accent }}
+            >
+              <SkillIcon id={selected.id} isDark={isDark} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h3 className="font-display text-lg font-bold text-ink">
+                {selected.name}
+                <span className="ml-2 font-mono text-xs font-medium text-muted">
+                  {selected.category}
+                </span>
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted sm:text-base">
-                {selectedSkill.note}
-              </p>
+              <p className="mt-1 text-sm leading-relaxed text-muted">{selected.note}</p>
             </div>
-          </Reveal>
+            {use3D && (
+              <kbd className="hidden rounded-lg border border-line px-3 py-1.5 font-mono text-sm text-muted sm:block">
+                {hotkey}
+              </kbd>
+            )}
+          </div>
+
+          {use3D && (
+            <div
+              className="flex flex-wrap gap-1.5 border-t border-line px-5 py-3 sm:px-6"
+              role="group"
+              aria-label="Skill quick select"
+            >
+              {skills.map((skill) => (
+                <button
+                  key={skill.id}
+                  type="button"
+                  onClick={() => {
+                    setSelected(skill);
+                    tap(skill.id);
+                  }}
+                  onFocus={() => setSelected(skill)}
+                  aria-pressed={selected.id === skill.id}
+                  className={`rounded-md border px-2 py-1 font-mono text-[11px] font-medium transition-colors ${
+                    selected.id === skill.id
+                      ? 'border-cyanAccent text-cyanAccent'
+                      : 'border-line text-muted hover:text-ink'
+                  }`}
+                >
+                  {skill.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </section>

@@ -1,511 +1,444 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, RoundedBox } from '@react-three/drei';
+import { keyColor } from '../data/keyColors.js';
+import { brandColor, skillIcons } from '../data/skillIcons.js';
+import { playKey } from '../utils/sound.js';
 
-// 3 rows: 5 / 5 / 4 = 14 keys
-const KEY_LAYOUT = [
-  { row: 0, col: 0, colsInRow: 5 },
-  { row: 0, col: 1, colsInRow: 5 },
-  { row: 0, col: 2, colsInRow: 5 },
-  { row: 0, col: 3, colsInRow: 5 },
-  { row: 0, col: 4, colsInRow: 5 },
-  { row: 1, col: 0, colsInRow: 5 },
-  { row: 1, col: 1, colsInRow: 5 },
-  { row: 1, col: 2, colsInRow: 5 },
-  { row: 1, col: 3, colsInRow: 5 },
-  { row: 1, col: 4, colsInRow: 5 },
-  { row: 2, col: 0, colsInRow: 4 },
-  { row: 2, col: 1, colsInRow: 4 },
-  { row: 2, col: 2, colsInRow: 4 },
-  { row: 2, col: 3, colsInRow: 4 },
-];
+const SPACING = 1.24;
+const PER_ROW = 5;
+const CAP_HEIGHT = 0.5;
+const REST_Y = 0.42;
+const PRESS_DEPTH = 0.17;
+const DROP_HEIGHT = 4;
+const DROP_SECONDS = 0.6;
+const DROP_STAGGER = 0.08;
 
-const KEY_SPACING_X = 1.24;
-const KEY_SPACING_Z = 1.24;
+const palette = (isDark) => ({
+  cyan: isDark ? '#22d3ee' : '#0891b2',
+  violet: isDark ? '#a78bfa' : '#7c3aed',
+  cap: isDark ? '#27315c' : '#ffffff',
+  skirt: isDark ? '#0b1126' : '#c7d0e0',
+  base: isDark ? '#161e40' : '#ddd6fe',
+  plate: isDark ? '#070b1c' : '#c4b5fd',
+  ink: isDark ? '#e2e8f0' : '#0f172a',
+});
 
-function createKeyLabelTexture({ keyLabel, name, isDark, isActive, accent }) {
-  const size = 256;
+// Fall, then one small bounce. Returns height above the resting position.
+function dropHeight(progress) {
+  if (progress >= 1) return 0;
+  if (progress < 0.7) return DROP_HEIGHT * (1 - (progress / 0.7) ** 2);
+  return 0.22 * Math.sin(((progress - 0.7) / 0.3) * Math.PI);
+}
+
+// A rounded box that narrows towards the top, like a real keycap.
+function createCapGeometry() {
+  const geometry = new RoundedBoxGeometry(1.08, CAP_HEIGHT, 1.08, 4, 0.14);
+  const position = geometry.attributes.position;
+  const normal = geometry.attributes.normal;
+  const taper = 0.16;
+  const n = new THREE.Vector3();
+  for (let i = 0; i < position.count; i += 1) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    const scale = 1 - taper * (y / CAP_HEIGHT + 0.5);
+    n.fromBufferAttribute(normal, i);
+    n.set(n.x / scale, n.y + (taper / CAP_HEIGHT) * ((x * n.x + z * n.z) / scale), n.z / scale);
+    n.normalize();
+    position.setXYZ(i, x * scale, y, z * scale);
+    normal.setXYZ(i, n.x, n.y, n.z);
+  }
+  return geometry;
+}
+
+function canvasTexture(size, draw) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  const isCyan = accent === 'cyan';
-  const accentHex = isDark
-    ? isCyan
-      ? '#22d3ee'
-      : '#a78bfa'
-    : isCyan
-      ? '#0e7490'
-      : '#6d28d9';
-
-  // Surface tint
-  ctx.fillStyle = isDark
-    ? isActive
-      ? '#162042'
-      : '#101833'
-    : isActive
-      ? '#f0f9ff'
-      : '#f8fafc';
-  ctx.fillRect(0, 0, size, size);
-
-  // Subtle top bevel highlight
-  const grad = ctx.createLinearGradient(0, 0, 0, size);
-  grad.addColorStop(0, isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.9)');
-  grad.addColorStop(1, isDark ? 'rgba(0,0,0,0.18)' : 'rgba(15,23,42,0.05)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-
-  // Inner accent border
-  ctx.strokeStyle = isActive
-    ? accentHex
-    : isDark
-      ? 'rgba(148,163,184,0.22)'
-      : 'rgba(15,23,42,0.14)';
-  ctx.lineWidth = isActive ? 10 : 4;
-  ctx.strokeRect(14, 14, size - 28, size - 28);
-
-  // Tiny corner LED dot
-  ctx.beginPath();
-  ctx.arc(size - 40, 42, isActive ? 10 : 7, 0, Math.PI * 2);
-  ctx.fillStyle = isActive
-    ? accentHex
-    : isDark
-      ? 'rgba(148,163,184,0.32)'
-      : 'rgba(71,85,105,0.28)';
-  ctx.fill();
-
-  // Main keycap legend
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = isActive ? accentHex : isDark ? '#e2e8f0' : '#0f172a';
-  ctx.font = `700 ${keyLabel.length >= 3 ? 64 : 78}px "Space Grotesk", sans-serif`;
-  ctx.fillText(keyLabel, size / 2, size * 0.44);
-
-  // Subtle skill full name
-  ctx.fillStyle = isDark ? 'rgba(226,232,240,0.68)' : 'rgba(15,23,42,0.66)';
-  ctx.font = `600 ${name.length > 9 ? 22 : 25}px Inter, sans-serif`;
-  ctx.fillText(name, size / 2, size * 0.77);
-
+  draw(canvas.getContext('2d'), size);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  texture.needsUpdate = true;
+  texture.anisotropy = 8;
   return texture;
+}
+
+// Soft rounded-square blob, used for both underglow and shadows.
+function createBlobTexture() {
+  return canvasTexture(128, (ctx, size) => {
+    ctx.shadowColor = '#fff';
+    ctx.shadowBlur = 26;
+    ctx.shadowOffsetX = size;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.roundRect(-size + 30, 30, size - 60, size - 60, 14);
+    ctx.fill();
+  });
+}
+
+function createLegendTexture(skill, isDark) {
+  const icon = skillIcons[skill.id];
+  const colors = palette(isDark);
+  return canvasTexture(256, (ctx, size) => {
+    const logo = isDark ? 134 : 116;
+    if (!isDark) {
+      ctx.fillStyle = 'rgba(255,255,255,0.94)';
+      ctx.beginPath();
+      ctx.roundRect(44, 52, 168, 168, 40);
+      ctx.fill();
+    }
+    ctx.save();
+    ctx.translate((size - logo) / 2, (size - logo) / 2 + 8);
+    ctx.scale(logo / 24, logo / 24);
+    ctx.fillStyle = brandColor(icon.hex, isDark) ?? colors.ink;
+    ctx.fill(new Path2D(icon.path));
+    ctx.restore();
+
+    ctx.font = '600 36px "Bricolage Grotesque", system-ui, sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.globalAlpha = isDark ? 0.55 : 0.85;
+    ctx.fillStyle = colors.ink;
+    ctx.fillText(icon.hotkey.toUpperCase(), 16, 12);
+  });
 }
 
 function KeyCap({
   skill,
+  index,
   position,
-  isSelected,
-  isHovered,
+  geometry,
+  blob,
   isDark,
+  isActive,
+  isPressed,
   reducedMotion,
-  onHover,
-  onUnhover,
+  clock,
   onSelect,
+  onTap,
+  onHover,
 }) {
-  const groupRef = useRef(null);
-  const { invalidate } = useThree();
-  const isActive = isSelected || isHovered;
-  const isCyan = skill.accent === 'cyan';
-
-  const accentColor = isDark
-    ? isCyan
-      ? '#22d3ee'
-      : '#a78bfa'
-    : isCyan
-      ? '#0e7490'
-      : '#6d28d9';
-
-  const baseBodyColor = isDark
-    ? isActive
-      ? '#1a2548'
-      : '#0f1730'
-    : isActive
-      ? '#e0f2fe'
-      : '#e2e8f0';
-
-  const labelTexture = useMemo(
-    () =>
-      createKeyLabelTexture({
-        keyLabel: skill.keyLabel,
-        name: skill.name,
-        isDark,
-        isActive,
-        accent: skill.accent,
-      }),
-    [skill.keyLabel, skill.name, skill.accent, isDark, isActive]
+  const dropRef = useRef(null);
+  const pressRef = useRef(null);
+  const capMaterial = useRef(null);
+  const glowMaterial = useRef(null);
+  const colors = palette(isDark);
+  const accent = isDark ? colors[skill.accent] : keyColor(index);
+  const capColor = useMemo(
+    () => (isDark ? colors.cap : `#${new THREE.Color(accent).lerp(new THREE.Color('#ffffff'), 0.08).getHexString()}`),
+    [isDark, accent, colors.cap]
   );
 
-  useEffect(() => {
-    return () => {
-      if (labelTexture) labelTexture.dispose();
-    };
-  }, [labelTexture]);
+  const legend = useMemo(() => createLegendTexture(skill, isDark), [skill, isDark]);
+  useEffect(() => () => legend.dispose(), [legend]);
 
   useFrame((_, delta) => {
-    if (!groupRef.current) return;
-    const targetY = isHovered ? -0.11 : isSelected ? -0.065 : 0;
-    if (reducedMotion) {
-      groupRef.current.position.y = targetY;
-      return;
-    }
-    const lerpFactor = Math.min(delta * 14, 1);
-    const nextY = THREE.MathUtils.lerp(groupRef.current.position.y, targetY, lerpFactor);
-    groupRef.current.position.y = nextY;
-    if (Math.abs(nextY - targetY) > 0.002) {
-      invalidate();
-    }
+    if (!dropRef.current) return;
+    const progress = reducedMotion ? 1 : (clock.current - index * DROP_STAGGER) / DROP_SECONDS;
+    dropRef.current.visible = progress > 0;
+    dropRef.current.position.y = dropHeight(Math.max(progress, 0));
+
+    const snap = reducedMotion ? 1 : 1 - Math.exp(-22 * Math.min(delta, 0.05));
+    const targetY = REST_Y - (isPressed ? PRESS_DEPTH : 0);
+    pressRef.current.position.y += (targetY - pressRef.current.position.y) * snap;
+
+    const lit = isPressed ? 1 : isActive ? 0.6 : 0;
+    const material = capMaterial.current;
+    material.emissiveIntensity +=
+      (lit * (isDark ? 0.22 : 0.14) - material.emissiveIntensity) * snap;
+    const glow = glowMaterial.current;
+    const resting = isDark ? 0.5 : 0.35;
+    glow.opacity += (resting + lit * (1 - resting) - glow.opacity) * snap;
   });
 
   return (
-    <group
-      position={position}
-      onPointerOver={(e) => {
-        e.stopPropagation();
-        document.body.style.cursor = 'pointer';
-        onHover(skill);
-        invalidate();
-      }}
-      onPointerOut={(e) => {
-        e.stopPropagation();
-        document.body.style.cursor = 'auto';
-        onUnhover();
-        invalidate();
-      }}
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect(skill);
-        invalidate();
-      }}
-    >
-      {/* Switch socket well */}
-      <mesh position={[0, -0.03, 0]} receiveShadow>
-        <boxGeometry args={[1.08, 0.08, 1.08]} />
-        <meshStandardMaterial
-          color={isActive ? accentColor : isDark ? '#050816' : '#cbd5e1'}
-          emissive={isActive ? accentColor : '#000000'}
-          emissiveIntensity={isActive ? (isDark ? 0.9 : 0.35) : 0}
-          roughness={0.5}
-          metalness={0.2}
-        />
-      </mesh>
-
-      {/* Moving keycap */}
-      <group ref={groupRef}>
-        <RoundedBox
-          args={[1.02, 0.44, 1.02]}
-          radius={0.09}
-          smoothness={4}
-          position={[0, 0.24, 0]}
-          castShadow
-          receiveShadow
-        >
-          <meshStandardMaterial
-            color={baseBodyColor}
-            roughness={isDark ? 0.38 : 0.32}
-            metalness={isDark ? 0.32 : 0.14}
-            emissive={isActive ? accentColor : '#000000'}
-            emissiveIntensity={isActive ? (isDark ? 0.16 : 0.06) : 0}
-          />
-        </RoundedBox>
-
-        {/* Crisp top legend plate */}
-        <mesh position={[0, 0.464, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[0.84, 0.84]} />
-          <meshStandardMaterial
-            map={labelTexture}
-            roughness={0.42}
-            metalness={0.08}
-            emissive={isActive ? accentColor : '#000000'}
-            emissiveIntensity={isActive ? (isDark ? 0.12 : 0.03) : 0}
+    <group position={position}>
+      <group ref={dropRef} visible={reducedMotion}>
+        {/* Coloured underglow */}
+        <mesh position={[0, 0.105, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1 + index}>
+          <planeGeometry args={[1.65, 1.65]} />
+          <meshBasicMaterial
+            ref={glowMaterial}
+            map={blob}
+            color={accent}
+            transparent
+            opacity={0.5}
+            depthWrite={false}
+            toneMapped={false}
+            blending={isDark ? THREE.AdditiveBlending : THREE.NormalBlending}
           />
         </mesh>
+
+        <group ref={pressRef} position={[0, REST_Y, 0]}>
+          <mesh geometry={geometry}>
+            <meshStandardMaterial
+              ref={capMaterial}
+              color={capColor}
+              emissive={accent}
+              emissiveIntensity={0}
+              roughness={0.45}
+              metalness={0.08}
+            />
+          </mesh>
+          <mesh position={[0, CAP_HEIGHT / 2 + 0.006, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={40}>
+            <planeGeometry args={[0.8, 0.8]} />
+            <meshBasicMaterial map={legend} transparent depthWrite={false} toneMapped={false} />
+          </mesh>
+        </group>
       </group>
+
+      {/* Fixed hit area, so a pressed key does not slip out from under the pointer */}
+      <mesh
+        position={[0, REST_Y, 0]}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          if (e.pointerType !== 'mouse') return;
+          document.body.style.cursor = 'pointer';
+          onHover(skill.id);
+          playKey({ soft: true });
+          onSelect(skill);
+        }}
+        onPointerOut={(e) => {
+          if (e.pointerType !== 'mouse') return;
+          document.body.style.cursor = '';
+          onHover(null);
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect(skill);
+          onTap(skill.id);
+        }}
+      >
+        <boxGeometry args={[SPACING, CAP_HEIGHT, SPACING]} />
+        <meshBasicMaterial visible={false} />
+      </mesh>
     </group>
   );
 }
 
-function KeyboardDeck({
+function Deck({
   skills,
   activeSkillId,
-  hoveredId,
+  pressed,
   isDark,
   reducedMotion,
-  onHover,
-  onUnhover,
+  hasEntered,
   onSelect,
+  onTap,
 }) {
   const deckRef = useRef(null);
-  const pointerTilt = useRef({ x: 0, y: 0 });
-  const { invalidate } = useThree();
+  const clock = useRef(0);
+  const pointer = useRef({ x: 0, y: 0 });
+  const [hoveredId, setHoveredId] = useState(null);
+  const invalidate = useThree((s) => s.invalidate);
+  const colors = palette(isDark);
 
-  useEffect(() => {
-    if (reducedMotion) return undefined;
-    const onMove = (e) => {
-      pointerTilt.current.x = (e.clientX / window.innerWidth) * 2 - 1;
-      pointerTilt.current.y = (e.clientY / window.innerHeight) * 2 - 1;
-      invalidate();
-    };
-    window.addEventListener('pointermove', onMove, { passive: true });
-    return () => window.removeEventListener('pointermove', onMove);
-  }, [reducedMotion, invalidate]);
-
-  useFrame((state, delta) => {
-    if (!deckRef.current) return;
-    if (reducedMotion) {
-      deckRef.current.rotation.x = 0.44;
-      deckRef.current.rotation.y = -0.14;
-      deckRef.current.position.y = 0;
-      return;
-    }
-
-    const t = state.clock.elapsedTime;
-    const targetRotX = 0.44 + pointerTilt.current.y * 0.08;
-    const targetRotY = -0.14 + pointerTilt.current.x * 0.12;
-    const targetFloatY = Math.sin(t * 0.9) * 0.05;
-
-    const lerp = Math.min(delta * 5, 1);
-    deckRef.current.rotation.x = THREE.MathUtils.lerp(
-      deckRef.current.rotation.x,
-      targetRotX,
-      lerp
-    );
-    deckRef.current.rotation.y = THREE.MathUtils.lerp(
-      deckRef.current.rotation.y,
-      targetRotY,
-      lerp
-    );
-    deckRef.current.position.y = THREE.MathUtils.lerp(
-      deckRef.current.position.y,
-      targetFloatY,
-      lerp
-    );
-  });
+  const rows = Math.ceil(skills.length / PER_ROW);
+  const width = PER_ROW * SPACING + 0.5;
+  const depth = rows * SPACING + 0.5;
 
   const positions = useMemo(
     () =>
       skills.map((_, i) => {
-        const slot = KEY_LAYOUT[i] ?? { row: Math.floor(i / 5), col: i % 5, colsInRow: 5 };
-        const xOffset = ((slot.colsInRow - 1) * KEY_SPACING_X) / 2;
-        const x = slot.col * KEY_SPACING_X - xOffset;
-        const z = (slot.row - 1) * KEY_SPACING_Z;
-        return [x, 0.18, z];
+        const row = Math.floor(i / PER_ROW);
+        const inRow = Math.min(PER_ROW, skills.length - row * PER_ROW);
+        const x = ((i % PER_ROW) - (inRow - 1) / 2) * SPACING;
+        return [x, 0, (row - (rows - 1) / 2) * SPACING];
       }),
-    [skills]
+    [skills, rows]
   );
 
+  const geometries = useMemo(
+    () => ({
+      cap: createCapGeometry(),
+      base: new RoundedBoxGeometry(width, 0.5, depth, 4, 0.22),
+      plate: new RoundedBoxGeometry(width - 0.3, 0.1, depth - 0.3, 2, 0.05),
+    }),
+    [width, depth]
+  );
+  const blob = useMemo(createBlobTexture, []);
+  useEffect(
+    () => () => {
+      Object.values(geometries).forEach((g) => g.dispose());
+      blob.dispose();
+    },
+    [geometries, blob]
+  );
+
+  useEffect(() => {
+    if (reducedMotion) return undefined;
+    const onMove = (e) => {
+      if (e.pointerType !== 'mouse') return;
+      pointer.current.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.current.y = (e.clientY / window.innerHeight) * 2 - 1;
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => window.removeEventListener('pointermove', onMove);
+  }, [reducedMotion]);
+
+  const canvas = useThree((s) => s.gl.domElement);
+  useEffect(() => {
+    const release = () => {
+      document.body.style.cursor = '';
+      setHoveredId(null);
+      invalidate();
+    };
+    canvas.addEventListener('pointerleave', release);
+    window.addEventListener('scroll', release, { passive: true });
+    window.addEventListener('blur', release);
+    return () => {
+      canvas.removeEventListener('pointerleave', release);
+      window.removeEventListener('scroll', release);
+      window.removeEventListener('blur', release);
+    };
+  }, [canvas, invalidate]);
+
+  // With reduced motion the canvas only redraws on demand
+  useEffect(() => {
+    invalidate();
+  }, [activeSkillId, pressed, isDark, reducedMotion, invalidate]);
+
+  useFrame((state, delta) => {
+    const step = Math.min(delta, 1 / 30);
+    if (hasEntered) clock.current += step;
+
+    const deck = deckRef.current;
+    if (!deck || reducedMotion) return;
+    const t = state.clock.elapsedTime;
+    const ease = 1 - Math.exp(-4 * step);
+    deck.rotation.x += (pointer.current.y * 0.09 + Math.sin(t * 0.7) * 0.015 - deck.rotation.x) * ease;
+    deck.rotation.y += (-0.1 + pointer.current.x * 0.16 - deck.rotation.y) * ease;
+    deck.position.y = Math.sin(t * 0.9) * 0.09;
+  });
+
   return (
-    <group ref={deckRef} rotation={[0.44, -0.14, 0]}>
-      {/* Keyboard chassis */}
-      <RoundedBox
-        args={[6.75, 0.48, 4.35]}
-        radius={0.18}
-        smoothness={4}
-        position={[0, -0.05, 0]}
-        receiveShadow
-        castShadow
-      >
-        <meshStandardMaterial
-          color={isDark ? '#0a1024' : '#cbd5e1'}
-          roughness={isDark ? 0.44 : 0.35}
-          metalness={isDark ? 0.48 : 0.25}
-        />
-      </RoundedBox>
-
-      {/* Recessed top switch plate */}
-      <RoundedBox
-        args={[6.3, 0.12, 3.92]}
-        radius={0.08}
-        smoothness={2}
-        position={[0, 0.15, 0]}
-        receiveShadow
-      >
-        <meshStandardMaterial
-          color={isDark ? '#060a19' : '#94a3b8'}
-          roughness={0.55}
-          metalness={0.35}
-        />
-      </RoundedBox>
-
-      {/* Cyan front edge glow strip */}
-      <mesh position={[-1.5, -0.03, 2.18]}>
-        <boxGeometry args={[3.0, 0.055, 0.04]} />
-        <meshStandardMaterial
-          color={isDark ? '#22d3ee' : '#0e7490'}
-          emissive={isDark ? '#22d3ee' : '#0e7490'}
-          emissiveIntensity={isDark ? 1.4 : 0.6}
-          roughness={0.2}
-        />
-      </mesh>
-      {/* Violet front edge glow strip */}
-      <mesh position={[1.5, -0.03, 2.18]}>
-        <boxGeometry args={[3.0, 0.055, 0.04]} />
-        <meshStandardMaterial
-          color={isDark ? '#a78bfa' : '#6d28d9'}
-          emissive={isDark ? '#a78bfa' : '#6d28d9'}
-          emissiveIntensity={isDark ? 1.4 : 0.6}
-          roughness={0.2}
-        />
-      </mesh>
-
-      {skills.map((skill, idx) => (
-        <KeyCap
-          key={skill.id}
-          skill={skill}
-          position={positions[idx]}
-          isSelected={activeSkillId === skill.id}
-          isHovered={hoveredId === skill.id}
-          isDark={isDark}
-          reducedMotion={reducedMotion}
-          onHover={onHover}
-          onUnhover={onUnhover}
-          onSelect={onSelect}
-        />
+    <>
+      {/* Shadow and coloured light spilled on the surface below */}
+      {[
+        { x: -1.9, color: colors.cyan, opacity: isDark ? 0.3 : 0.2 },
+        { x: 1.9, color: colors.violet, opacity: isDark ? 0.3 : 0.2 },
+        { x: 0, color: '#000000', opacity: isDark ? 0.55 : 0.18 },
+      ].map((layer) => (
+        <mesh key={layer.x} renderOrder={-1} position={[layer.x, -0.75, 0.2]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[layer.x ? width : width * 1.45, depth * 1.6]} />
+          <meshBasicMaterial
+            map={blob}
+            color={layer.color}
+            transparent
+            opacity={layer.opacity}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
       ))}
-    </group>
+
+      <group ref={deckRef} rotation={[0, -0.1, 0]}>
+        <mesh geometry={geometries.base} position={[0, -0.2, 0]}>
+          <meshStandardMaterial color={colors.base} roughness={0.4} metalness={0.35} />
+        </mesh>
+        <mesh geometry={geometries.plate} position={[0, 0.04, 0]}>
+          <meshStandardMaterial color={colors.plate} roughness={0.6} metalness={0.2} />
+        </mesh>
+        {[
+          { x: -width / 4, color: colors.cyan },
+          { x: width / 4, color: colors.violet },
+        ].map((strip) => (
+          <mesh key={strip.x} position={[strip.x, -0.2, depth / 2 + 0.005]}>
+            <boxGeometry args={[width / 2 - 0.3, 0.07, 0.02]} />
+            <meshBasicMaterial color={strip.color} toneMapped={false} />
+          </mesh>
+        ))}
+
+        {skills.map((skill, i) => (
+          <KeyCap
+            key={skill.id}
+            skill={skill}
+            index={i}
+            position={positions[i]}
+            geometry={geometries.cap}
+            blob={blob}
+            isDark={isDark}
+            isActive={activeSkillId === skill.id}
+            isPressed={pressed.has(skill.id) || hoveredId === skill.id}
+            reducedMotion={reducedMotion}
+            clock={clock}
+            onSelect={onSelect}
+            onTap={onTap}
+            onHover={(id) => {
+              setHoveredId(id);
+              invalidate();
+            }}
+          />
+        ))}
+      </group>
+    </>
   );
 }
 
-function InvalidateOnStateChange({ isDark, activeSkillId, isPaused, reducedMotion }) {
-  const { invalidate } = useThree();
+// Builds the shaders while the section is still off screen, so the drop-in does not stutter.
+function Warmup() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
   useEffect(() => {
-    if (!isPaused) invalidate();
-  }, [isDark, activeSkillId, isPaused, reducedMotion, invalidate]);
+    gl.compile(scene, camera);
+  }, [gl, scene, camera]);
   return null;
 }
 
-export default function SkillsKeyboard3D({
-  skills,
-  activeSkillId,
-  onSelect,
-  isDark,
-  reducedMotion,
-  isPaused,
-  onContextLost,
-}) {
-  const [hoveredId, setHoveredId] = useState(null);
+// Moves the camera back far enough for the whole board to fit any aspect ratio.
+function FitCamera() {
+  const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
+  const invalidate = useThree((s) => s.invalidate);
 
   useEffect(() => {
-    return () => {
-      document.body.style.cursor = 'auto';
-    };
-  }, []);
+    const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const aspect = size.width / size.height;
+    const distance = Math.max(5.3 / (2 * halfFov), 7.6 / (2 * halfFov * aspect));
+    const elevation = THREE.MathUtils.degToRad(53);
+    camera.position.set(0, Math.sin(elevation) * distance, Math.cos(elevation) * distance);
+    camera.lookAt(0, -0.1, 0);
+    camera.updateProjectionMatrix();
+    invalidate();
+  }, [camera, size, invalidate]);
 
-  const frameloop = isPaused ? 'never' : reducedMotion ? 'demand' : 'always';
+  return null;
+}
+
+export default function SkillsKeyboard3D({ isPaused, onContextLost, ...deckProps }) {
+  const { isDark, reducedMotion } = deckProps;
+
+  useEffect(
+    () => () => {
+      document.body.style.cursor = '';
+    },
+    []
+  );
 
   return (
-    <div className="surface-card relative overflow-hidden rounded-2xl">
-      <div className="h-[360px] w-full sm:h-[420px]">
-        <Canvas
-          shadows
-          dpr={[1, 2]}
-          frameloop={frameloop}
-          camera={{ position: [0, 4.9, 6.2], fov: 36 }}
-          gl={{
-            antialias: true,
-            alpha: true,
-            powerPreference: 'default',
-          }}
-          onCreated={({ gl }) => {
-            const handleLost = (e) => {
-              e.preventDefault();
-              onContextLost?.();
-            };
-            gl.domElement.addEventListener('webglcontextlost', handleLost, false);
-          }}
-          aria-label="Interactive 3D skills keyboard"
-        >
-          <ambientLight intensity={isDark ? 0.55 : 0.95} />
-          <directionalLight
-            position={[4, 9, 5]}
-            intensity={isDark ? 1.1 : 1.3}
-            castShadow
-            shadow-mapSize={[1024, 1024]}
-          />
-          <pointLight
-            position={[-4.5, 3, 2.5]}
-            intensity={isDark ? 16 : 6}
-            color="#22d3ee"
-            distance={14}
-          />
-          <pointLight
-            position={[4.5, 2.8, -1.5]}
-            intensity={isDark ? 16 : 6}
-            color="#a78bfa"
-            distance={14}
-          />
-
-          <InvalidateOnStateChange
-            isDark={isDark}
-            activeSkillId={activeSkillId}
-            isPaused={isPaused}
-            reducedMotion={reducedMotion}
-          />
-
-          <KeyboardDeck
-            skills={skills}
-            activeSkillId={activeSkillId}
-            hoveredId={hoveredId}
-            isDark={isDark}
-            reducedMotion={reducedMotion}
-            onHover={(skill) => {
-              setHoveredId(skill.id);
-              onSelect(skill);
-            }}
-            onUnhover={() => setHoveredId(null)}
-            onSelect={onSelect}
-          />
-
-          <ContactShadows
-            position={[0, -1.35, 0]}
-            opacity={isDark ? 0.42 : 0.2}
-            scale={10}
-            blur={2.4}
-            far={4.5}
-          />
-        </Canvas>
-      </div>
-
-      {/* Subtle hint + accessible keyboard-navigable chips synced with 3D keys */}
-      <div className="border-t border-line bg-canvas/40 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Skill quick select">
-          {skills.map((skill) => {
-            const isActive = activeSkillId === skill.id;
-            const isCyan = skill.accent === 'cyan';
-            return (
-              <button
-                key={skill.id}
-                type="button"
-                onClick={() => onSelect(skill)}
-                onFocus={() => onSelect(skill)}
-                aria-pressed={isActive}
-                className={`rounded-md border px-2 py-1 font-mono text-[11px] font-medium transition-colors ${
-                  isActive
-                    ? isCyan
-                      ? 'border-cyanAccent text-cyanAccent'
-                      : 'border-violetAccent text-violetAccent'
-                    : 'border-line text-muted hover:text-ink'
-                }`}
-                style={
-                  isActive
-                    ? {
-                        backgroundColor: isCyan
-                          ? 'var(--accent-cyan-soft)'
-                          : 'var(--accent-violet-soft)',
-                      }
-                    : undefined
-                }
-              >
-                {skill.name}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </div>
+    <Canvas
+      dpr={1}
+      frameloop={isPaused ? 'never' : reducedMotion ? 'demand' : 'always'}
+      camera={{ fov: 30 }}
+      gl={{ antialias: true, alpha: true }}
+      onCreated={({ gl }) => {
+        gl.domElement.addEventListener('webglcontextlost', (e) => {
+          e.preventDefault();
+          // Ignore the deliberate context loss that follows unmounting
+          if (gl.domElement.isConnected) onContextLost();
+        });
+      }}
+      role="img"
+      aria-label="Interactive 3D keyboard of skills"
+    >
+      <FitCamera />
+      <Warmup />
+      <hemisphereLight args={['#ffffff', isDark ? '#1e1b4b' : '#94a3b8', isDark ? 1.3 : 2]} />
+      <directionalLight position={[3, 8, 5]} intensity={isDark ? 1.4 : 1.2} />
+      <directionalLight position={[-6, 3, 2]} intensity={0.9} color="#22d3ee" />
+      <directionalLight position={[6, 2, -3]} intensity={1.1} color="#a78bfa" />
+      <Deck {...deckProps} />
+    </Canvas>
   );
 }
