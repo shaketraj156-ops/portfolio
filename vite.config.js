@@ -24,6 +24,7 @@ export default defineConfig({
   // rebuild after adding files to public/.
   define: {
     __HAS_RESUME__: JSON.stringify(existsSync(publicPath('resume.pdf'))),
+    __HAS_INTRO_AUDIO__: JSON.stringify(existsSync(publicPath('audio/intro.mp3'))),
     __PROJECT_SHOTS__: JSON.stringify(shots),
   },
   build: {

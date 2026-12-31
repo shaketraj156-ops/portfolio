@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Volume2 } from 'lucide-react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -11,6 +12,9 @@ import { playKey } from '../utils/sound.js';
 
 const ORBIT_IDS = ['react', 'python', 'javascript', 'cpp', 'nodejs', 'supabase'];
 const CONFETTI = 70;
+const INTRO_AUDIO_SRC = `${import.meta.env.BASE_URL}audio/intro.mp3`;
+const HAS_INTRO_AUDIO = typeof __HAS_INTRO_AUDIO__ !== 'undefined' ? __HAS_INTRO_AUDIO__ : false;
+const WAVE_RINGS = 3;
 
 const { damp, clamp } = THREE.MathUtils;
 
@@ -51,40 +55,100 @@ function Glow({ color }) {
   return <meshBasicMaterial color={color} toneMapped={false} />;
 }
 
+function SoundWaves({ input }) {
+  const waves = useRef([]);
+
+  useFrame(() => {
+    const { clock: t, speaking } = input.current;
+    waves.current.forEach((mesh, i) => {
+      if (!mesh) return;
+      mesh.visible = speaking;
+      if (!speaking) return;
+      const side = i < WAVE_RINGS ? -1 : 1;
+      const idx = i % WAVE_RINGS;
+      const phase = (t * 1.4 + idx / WAVE_RINGS) % 1;
+      const scale = 0.55 + phase * 1.05;
+      mesh.position.x = side * (1.28 + phase * 0.65);
+      mesh.scale.setScalar(scale);
+      mesh.material.opacity = (1 - phase) * 0.9;
+    });
+  });
+
+  return Array.from({ length: WAVE_RINGS * 2 }, (_, i) => {
+    const side = i < WAVE_RINGS ? -1 : 1;
+    return (
+      <mesh
+        key={i}
+        ref={(node) => (waves.current[i] = node)}
+        position={[side * 1.35, 0, 0.05]}
+        rotation={[0, 0, side === 1 ? -Math.PI / 2 : Math.PI / 2]}
+        visible={false}
+      >
+        <torusGeometry args={[0.42, 0.04, 10, 24, Math.PI]} />
+        <meshBasicMaterial
+          color={side === 1 ? '#22d3ee' : '#f472b6'}
+          transparent
+          opacity={0}
+          toneMapped={false}
+          depthWrite={false}
+        />
+      </mesh>
+    );
+  });
+}
+
 function Robot({ isDark, input }) {
   const root = useRef(null);
   const head = useRef(null);
   const eyes = useRef(null);
+  const mouth = useRef(null);
+  const antenna = useRef(null);
   const wave = useRef(null);
   const rest = useRef(null);
   const shell = isDark ? '#c4b5fd' : '#f8fafc';
 
   useFrame((_, delta) => {
-    const { clock: t, pointer, spin } = input.current;
+    const { clock: t, pointer, spin, speaking } = input.current;
     const enter = clamp(t / 0.9, 0, 1);
     const jump = Math.sin(clamp(spin, 0, 1) * Math.PI);
+    const talkBounce = speaking ? Math.abs(Math.sin(t * 7.5)) * 0.14 : 0;
 
     root.current.visible = t > 0;
     root.current.scale.setScalar(Math.max(0.001, easeOutBack(enter)));
-    root.current.position.y = Math.sin(t * 1.6) * 0.1 + jump * 0.55;
+    root.current.position.y = Math.sin(t * 1.6) * 0.1 + jump * 0.55 + talkBounce;
     root.current.rotation.y = damp(root.current.rotation.y - input.current.turn, pointer.x * 0.25, 5, delta);
     input.current.turn = spin < 1 ? spin * spin * (3 - 2 * spin) * Math.PI * 2 : 0;
     root.current.rotation.y += input.current.turn;
 
+    const headNod = speaking ? Math.sin(t * 8.2) * 0.065 : 0;
     head.current.rotation.y = damp(head.current.rotation.y, pointer.x * 0.45, 6, delta);
-    head.current.rotation.x = damp(head.current.rotation.x, -pointer.y * 0.3, 6, delta);
-    head.current.rotation.z = Math.sin(t * 0.8) * 0.05;
+    head.current.rotation.x = damp(head.current.rotation.x, -pointer.y * 0.3 + headNod, 6, delta);
+    head.current.rotation.z = speaking ? Math.sin(t * 3.4) * 0.08 : Math.sin(t * 0.8) * 0.05;
 
     eyes.current.position.x = damp(eyes.current.position.x, pointer.x * 0.12, 10, delta);
     eyes.current.position.y = damp(eyes.current.position.y, pointer.y * 0.08, 10, delta);
     const blink = t % 3.7 < 0.14 ? 0.12 : 1;
     eyes.current.scale.y = damp(eyes.current.scale.y, blink, 30, delta);
 
-    // waves hello every few seconds
-    const waving = t % 6 < 2.2 && t > 1;
+    const talkOpen = speaking
+      ? 1 + Math.abs(Math.sin(t * 13) * 0.7 + Math.sin(t * 21) * 0.3) * 1.05
+      : 1;
+    mouth.current.scale.y = damp(mouth.current.scale.y, talkOpen, 22, delta);
+    mouth.current.scale.x = damp(
+      mouth.current.scale.x,
+      speaking ? 0.92 + Math.sin(t * 10) * 0.14 : 1,
+      20,
+      delta
+    );
+
+    const antennaPulse = speaking ? 1.15 + Math.sin(t * 12) * 0.2 : 1;
+    antenna.current.scale.setScalar(damp(antenna.current.scale.x, antennaPulse, 16, delta));
+
+    // waves hello every few seconds, or gestures happily while talking
+    const waving = speaking || (t % 6 < 2.2 && t > 1);
     wave.current.position.y = damp(wave.current.position.y, waving ? 0.25 : -0.85, 6, delta);
-    wave.current.rotation.z = waving ? Math.sin(t * 11) * 0.45 : 0;
-    rest.current.position.y = -0.85 + Math.sin(t * 2.2) * 0.07;
+    wave.current.rotation.z = waving ? Math.sin(t * (speaking ? 8.5 : 11)) * 0.45 : 0;
+    rest.current.position.y = -0.85 + Math.sin(t * (speaking ? 5.5 : 2.2)) * (speaking ? 0.11 : 0.07);
   });
 
   return (
@@ -101,7 +165,7 @@ function Robot({ isDark, input }) {
               </mesh>
             ))}
           </group>
-          <mesh position={[0, -0.2, 0]} rotation={[0, 0, Math.PI]}>
+          <mesh ref={mouth} position={[0, -0.2, 0]} rotation={[0, 0, Math.PI]}>
             <torusGeometry args={[0.17, 0.035, 12, 32, Math.PI]} />
             <Glow color="#f9a8d4" />
           </mesh>
@@ -119,11 +183,13 @@ function Robot({ isDark, input }) {
           </mesh>
         ))}
 
+        <SoundWaves input={input} />
+
         <mesh position={[0, 1.22, 0]}>
           <cylinderGeometry args={[0.035, 0.035, 0.35, 12]} />
           <meshStandardMaterial color="#7c3aed" />
         </mesh>
-        <mesh position={[0, 1.47, 0]}>
+        <mesh ref={antenna} position={[0, 1.47, 0]}>
           <sphereGeometry args={[0.14, 24, 24]} />
           <Glow color="#fbbf24" />
         </mesh>
@@ -247,9 +313,27 @@ function Confetti({ input }) {
   );
 }
 
-function Scene({ isDark }) {
+function Scene({ isDark, isSpeaking, interactTick }) {
   const gl = useThree((s) => s.gl);
-  const input = useRef({ clock: 0, spin: 1, turn: 0, burst: 9, pointer: { x: 0, y: 0 } });
+  const input = useRef({
+    clock: 0,
+    spin: 1,
+    turn: 0,
+    burst: 9,
+    speaking: false,
+    pointer: { x: 0, y: 0 },
+  });
+
+  useEffect(() => {
+    input.current.speaking = isSpeaking;
+  }, [isSpeaking]);
+
+  useEffect(() => {
+    if (interactTick === 0) return;
+    if (input.current.spin < 1) return;
+    input.current.spin = 0;
+    input.current.burst = 0;
+  }, [interactTick]);
 
   useEffect(() => {
     const onMove = (e) => {
@@ -257,19 +341,9 @@ function Scene({ isDark }) {
       input.current.pointer.x = clamp((e.clientX - rect.left - rect.width / 2) / rect.width, -1, 1);
       input.current.pointer.y = clamp(-(e.clientY - rect.top - rect.height / 2) / rect.height, -1, 1);
     };
-    const onClick = () => {
-      if (input.current.spin < 1) return;
-      input.current.spin = 0;
-      input.current.burst = 0;
-      playKey();
-    };
-    const el = gl.domElement;
-    el.style.cursor = 'pointer';
     window.addEventListener('pointermove', onMove, { passive: true });
-    el.addEventListener('click', onClick);
     return () => {
       window.removeEventListener('pointermove', onMove);
-      el.removeEventListener('click', onClick);
     };
   }, [gl]);
 
@@ -297,24 +371,158 @@ function Scene({ isDark }) {
 }
 
 export default function HeroScene3D({ isDark, isPaused, onContextLost }) {
-  return (
-    <Canvas
-      dpr={1}
-      frameloop={isPaused ? 'never' : 'always'}
-      camera={{ position: [0, 0, 10], fov: 35 }}
-      gl={{ antialias: true, alpha: true }}
-      onCreated={({ gl }) => {
-        // keeps the candy colours true; the default curve washes them out
-        gl.toneMapping = THREE.NeutralToneMapping;
-        gl.domElement.addEventListener('webglcontextlost', (e) => {
-          e.preventDefault();
-          if (gl.domElement.isConnected) onContextLost();
+  const [hasClicked, setHasClicked] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [interactTick, setInteractTick] = useState(0);
+
+  const audioRef = useRef(null);
+  const wantPlayRef = useRef(false);
+  const audioFailedRef = useRef(false);
+
+  const stopAudio = useCallback(() => {
+    wantPlayRef.current = false;
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // ignore seek errors if metadata is not loaded
+      }
+    }
+    setIsSpeaking(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      wantPlayRef.current = false;
+      const audio = audioRef.current;
+      if (!audio) return;
+      audio.pause();
+      audio.onended = null;
+      audio.onerror = null;
+      audio.removeAttribute('src');
+      audio.load();
+      audioRef.current = null;
+    };
+  }, []);
+
+  const handleToggle = useCallback(() => {
+    setHasClicked(true);
+    setInteractTick((n) => n + 1);
+
+    if (isSpeaking || wantPlayRef.current) {
+      stopAudio();
+      return;
+    }
+
+    if (!HAS_INTRO_AUDIO || audioFailedRef.current) {
+      playKey();
+      return;
+    }
+
+    let audio = audioRef.current;
+    if (!audio) {
+      audio = new Audio();
+      audio.preload = 'none';
+      audio.src = INTRO_AUDIO_SRC;
+
+      audio.onended = () => {
+        wantPlayRef.current = false;
+        try {
+          audio.currentTime = 0;
+        } catch {
+          // ignore
+        }
+        setIsSpeaking(false);
+      };
+
+      audio.onerror = () => {
+        wantPlayRef.current = false;
+        audioFailedRef.current = true;
+        audio.onended = null;
+        audio.onerror = null;
+        audioRef.current = null;
+        setIsSpeaking(false);
+      };
+
+      audioRef.current = audio;
+    }
+
+    try {
+      audio.currentTime = 0;
+    } catch {
+      // ignore seek before metadata loads
+    }
+
+    wantPlayRef.current = true;
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          if (!wantPlayRef.current) {
+            audio.pause();
+            try {
+              audio.currentTime = 0;
+            } catch {
+              // ignore
+            }
+            return;
+          }
+          setIsSpeaking(true);
+        })
+        .catch(() => {
+          wantPlayRef.current = false;
+          setIsSpeaking(false);
         });
-      }}
-      role="img"
-      aria-label="3D robot waving, with skill keycaps orbiting around it"
-    >
-      <Scene isDark={isDark} />
-    </Canvas>
+    } else {
+      setIsSpeaking(true);
+    }
+  }, [isSpeaking, stopAudio]);
+
+  return (
+    <div className="relative h-full w-full">
+      <Canvas
+        dpr={1}
+        frameloop={isPaused ? 'never' : 'always'}
+        camera={{ position: [0, 0, 10], fov: 35 }}
+        gl={{ antialias: true, alpha: true }}
+        onCreated={({ gl }) => {
+          // keeps the candy colours true; the default curve washes them out
+          gl.toneMapping = THREE.NeutralToneMapping;
+          gl.domElement.addEventListener('webglcontextlost', (e) => {
+            e.preventDefault();
+            if (gl.domElement.isConnected) onContextLost();
+          });
+        }}
+        aria-hidden="true"
+      >
+        <Scene isDark={isDark} isSpeaking={isSpeaking} interactTick={interactTick} />
+      </Canvas>
+
+      <button
+        type="button"
+        onClick={handleToggle}
+        aria-pressed={isSpeaking}
+        aria-label={
+          isSpeaking
+            ? "Stop voice introduction from Shaket's robot assistant"
+            : "Play voice introduction from Shaket's robot assistant"
+        }
+        className="absolute inset-0 z-10 h-full w-full cursor-pointer touch-manipulation rounded-3xl bg-transparent focus-visible:rounded-3xl"
+      />
+
+      {!hasClicked && (
+        <div
+          className="robot-hint pointer-events-none absolute bottom-2 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-1.5 font-display text-xs font-bold tracking-wide sm:bottom-3 sm:px-4 sm:py-2 sm:text-[13px]"
+          aria-hidden="true"
+        >
+          <span className="robot-hint-icon relative z-10 flex h-5 w-5 items-center justify-center rounded-full bg-white/90 text-[#1e1b4b] shadow-sm sm:h-6 sm:w-6">
+            <Volume2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" strokeWidth={2.5} />
+          </span>
+          <span className="relative z-10">Click me</span>
+        </div>
+      )}
+    </div>
   );
 }
