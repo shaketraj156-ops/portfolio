@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Volume2 } from 'lucide-react';
+import { Loader2, Volume2 } from 'lucide-react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -15,6 +15,22 @@ const CONFETTI = 70;
 const INTRO_AUDIO_SRC = `${import.meta.env.BASE_URL}audio/intro.mp3`;
 const HAS_INTRO_AUDIO = typeof __HAS_INTRO_AUDIO__ !== 'undefined' ? __HAS_INTRO_AUDIO__ : false;
 const WAVE_RINGS = 3;
+const DOUBLE_CLICK_MS = 350;
+
+let sharedIntroAudio = null;
+function getIntroAudio() {
+  if (typeof window === 'undefined' || !HAS_INTRO_AUDIO) return null;
+  if (!sharedIntroAudio) {
+    sharedIntroAudio = new Audio(INTRO_AUDIO_SRC);
+    sharedIntroAudio.preload = 'auto';
+    sharedIntroAudio.load();
+  }
+  return sharedIntroAudio;
+}
+
+if (typeof window !== 'undefined' && HAS_INTRO_AUDIO) {
+  getIntroAudio();
+}
 
 const { damp, clamp } = THREE.MathUtils;
 
@@ -372,12 +388,13 @@ function Scene({ isDark, isSpeaking, interactTick }) {
 
 export default function HeroScene3D({ isDark, isPaused, onContextLost }) {
   const [hasClicked, setHasClicked] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [interactTick, setInteractTick] = useState(0);
 
   const audioRef = useRef(null);
   const wantPlayRef = useRef(false);
-  const audioFailedRef = useRef(false);
+  const lastClickRef = useRef(0);
 
   const stopAudio = useCallback(() => {
     wantPlayRef.current = false;
@@ -390,95 +407,115 @@ export default function HeroScene3D({ isDark, isPaused, onContextLost }) {
         // ignore seek errors if metadata is not loaded
       }
     }
+    setIsLoading(false);
     setIsSpeaking(false);
   }, []);
 
   useEffect(() => {
+    const audio = getIntroAudio();
+    if (!audio) return undefined;
+    audioRef.current = audio;
+
+    const onPlaying = () => {
+      if (!wantPlayRef.current) {
+        audio.pause();
+        return;
+      }
+      setIsLoading(false);
+      setIsSpeaking(true);
+      setInteractTick((n) => n + 1);
+    };
+
+    const onWaiting = () => {
+      if (wantPlayRef.current) setIsLoading(true);
+    };
+
+    const onPause = () => {
+      setIsSpeaking(false);
+      if (!wantPlayRef.current) setIsLoading(false);
+    };
+
+    const onEnded = () => {
+      wantPlayRef.current = false;
+      setIsLoading(false);
+      setIsSpeaking(false);
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    };
+
+    const onError = () => {
+      wantPlayRef.current = false;
+      setIsLoading(false);
+      setIsSpeaking(false);
+      console.error('Robot intro audio failed to load:', audio.error);
+    };
+
+    audio.addEventListener('playing', onPlaying);
+    audio.addEventListener('waiting', onWaiting);
+    audio.addEventListener('pause', onPause);
+    audio.addEventListener('ended', onEnded);
+    audio.addEventListener('error', onError);
+
     return () => {
       wantPlayRef.current = false;
-      const audio = audioRef.current;
-      if (!audio) return;
       audio.pause();
-      audio.onended = null;
-      audio.onerror = null;
-      audio.removeAttribute('src');
-      audio.load();
-      audioRef.current = null;
+      audio.removeEventListener('playing', onPlaying);
+      audio.removeEventListener('waiting', onWaiting);
+      audio.removeEventListener('pause', onPause);
+      audio.removeEventListener('ended', onEnded);
+      audio.removeEventListener('error', onError);
     };
   }, []);
 
   const handleToggle = useCallback(() => {
-    setHasClicked(true);
-    setInteractTick((n) => n + 1);
+    const now = Date.now();
+    if (now - lastClickRef.current < DOUBLE_CLICK_MS) return;
+    lastClickRef.current = now;
 
-    if (isSpeaking || wantPlayRef.current) {
-      stopAudio();
-      return;
-    }
-
-    if (!HAS_INTRO_AUDIO || audioFailedRef.current) {
+    const audio = audioRef.current || getIntroAudio();
+    if (!audio) {
+      setHasClicked(true);
+      setInteractTick((n) => n + 1);
       playKey();
       return;
     }
 
-    let audio = audioRef.current;
-    if (!audio) {
-      audio = new Audio();
-      audio.preload = 'none';
-      audio.src = INTRO_AUDIO_SRC;
-
-      audio.onended = () => {
-        wantPlayRef.current = false;
-        try {
-          audio.currentTime = 0;
-        } catch {
-          // ignore
-        }
-        setIsSpeaking(false);
-      };
-
-      audio.onerror = () => {
-        wantPlayRef.current = false;
-        audioFailedRef.current = true;
-        audio.onended = null;
-        audio.onerror = null;
-        audioRef.current = null;
-        setIsSpeaking(false);
-      };
-
-      audioRef.current = audio;
+    if ((!audio.paused && !audio.ended) || wantPlayRef.current) {
+      stopAudio();
+      return;
     }
 
-    try {
-      audio.currentTime = 0;
-    } catch {
-      // ignore seek before metadata loads
+    if (audio.error) {
+      audio.load();
+    } else if (audio.ended || audio.currentTime > 0) {
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // ignore seek errors before metadata is loaded
+      }
     }
 
     wantPlayRef.current = true;
     const playPromise = audio.play();
-    if (playPromise && typeof playPromise.then === 'function') {
-      playPromise
-        .then(() => {
-          if (!wantPlayRef.current) {
-            audio.pause();
-            try {
-              audio.currentTime = 0;
-            } catch {
-              // ignore
-            }
-            return;
-          }
-          setIsSpeaking(true);
-        })
-        .catch(() => {
-          wantPlayRef.current = false;
-          setIsSpeaking(false);
-        });
-    } else {
-      setIsSpeaking(true);
+
+    setHasClicked(true);
+    if (audio.readyState < 3) {
+      setIsLoading(true);
     }
-  }, [isSpeaking, stopAudio]);
+
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.catch((err) => {
+        if (err?.name === 'AbortError' && !wantPlayRef.current) return;
+        wantPlayRef.current = false;
+        setIsLoading(false);
+        setIsSpeaking(false);
+        console.error('Robot intro audio failed to play:', err);
+      });
+    }
+  }, [stopAudio]);
 
   return (
     <div className="relative h-full w-full">
@@ -504,10 +541,13 @@ export default function HeroScene3D({ isDark, isPaused, onContextLost }) {
         type="button"
         onClick={handleToggle}
         aria-pressed={isSpeaking}
+        aria-busy={isLoading}
         aria-label={
-          isSpeaking
-            ? "Stop voice introduction from Shaket's robot assistant"
-            : "Play voice introduction from Shaket's robot assistant"
+          isLoading
+            ? "Loading voice introduction from Shaket's robot assistant"
+            : isSpeaking
+              ? "Stop voice introduction from Shaket's robot assistant"
+              : "Play voice introduction from Shaket's robot assistant"
         }
         className="absolute inset-0 z-10 h-full w-full cursor-pointer touch-manipulation rounded-3xl bg-transparent focus-visible:rounded-3xl"
       />
@@ -521,6 +561,17 @@ export default function HeroScene3D({ isDark, isPaused, onContextLost }) {
             <Volume2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" strokeWidth={2.5} />
           </span>
           <span className="relative z-10">Click me</span>
+        </div>
+      )}
+
+      {isLoading && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute bottom-2 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface/95 px-3.5 py-1.5 text-xs font-semibold text-ink shadow-md backdrop-blur-sm sm:bottom-3"
+        >
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-cyanAccent" aria-hidden="true" />
+          <span>Loading audio…</span>
         </div>
       )}
     </div>
